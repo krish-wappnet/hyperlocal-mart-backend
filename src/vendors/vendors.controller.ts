@@ -1,0 +1,90 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiQuery,
+  ApiBody,
+} from '@nestjs/swagger';
+import { CreateVendorDto } from './dto/create-vendor.dto';
+import { VendorsService } from './vendors.service';
+
+@ApiTags('Vendors')
+@Controller('vendors')
+export class VendorsController {
+  constructor(private readonly vendorsService: VendorsService) {}
+
+  @Post()
+  @ApiOperation({ summary: 'Create a new vendor' })
+  @ApiBody({ type: CreateVendorDto })
+  @ApiResponse({ status: 201, description: 'Vendor created successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid input data' })
+  create(@Body() dto: CreateVendorDto) {
+    return this.vendorsService.createVendor(dto);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Get all vendors' })
+  @ApiResponse({ status: 200, description: 'List of vendors returned' })
+  findAll() {
+    return this.vendorsService.getAllVendors();
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get vendor by ID' })
+  @ApiParam({
+    name: 'id',
+    type: String,
+    description: 'Vendor ID (UUID)',
+    example: 'b3f9c7c2-1234-4c56-8b1a-abcdef123456',
+  })
+  @ApiResponse({ status: 200, description: 'Vendor found' })
+  @ApiResponse({ status: 404, description: 'Vendor not found' })
+  findOne(@Param('id') id: string) {
+    return this.vendorsService.getVendorById(id);
+  }
+
+  @Get('nearby')
+  @ApiOperation({ summary: 'Find nearby vendors based on location' })
+  @ApiQuery({
+    name: 'lat',
+    type: Number,
+    required: true,
+    example: 23.0225,
+    description: 'Latitude of user location',
+  })
+  @ApiQuery({
+    name: 'lng',
+    type: Number,
+    required: true,
+    example: 72.5714,
+    description: 'Longitude of user location',
+  })
+  @ApiQuery({
+    name: 'radius',
+    type: Number,
+    required: false,
+    example: 5,
+    description: 'Search radius in kilometers (default: 5km)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Nearby vendors fetched successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid query parameters',
+  })
+  findNearby(
+    @Query('lat') lat: number,
+    @Query('lng') lng: number,
+    @Query('radius') radius: number,
+  ) {
+    return this.vendorsService.findNearbyVendors(
+      Number(lat),
+      Number(lng),
+      Number(radius) || 5,
+    );
+  }
+}
