@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Inventory } from './entities/inventory.entity';
@@ -24,58 +25,82 @@ export class InventoryService {
     private variantRepo: Repository<ProductVariant>,
   ) {}
 
+  private readonly logger = new Logger(InventoryService.name);
+
   async addInventory(dto: CreateInventoryDto) {
-    const vendor = await this.vendorRepo.findOne({
-      where: { id: dto.vendorId },
-    });
-
-    if (!vendor) {
-      throw new NotFoundException('Vendor not found');
-    }
-
-    const variant = await this.variantRepo.findOne({
-      where: { id: dto.variantId },
-    });
-
-    if (!variant) {
-      throw new NotFoundException('Variant not found');
-    }
-
-    const existing = await this.inventoryRepo.findOne({
-      where: {
-        vendor: { id: dto.vendorId },
-        variant: { id: dto.variantId },
-      },
-    });
-
-    if (existing) {
-      throw new BadRequestException(
-        'Inventory already exists for this vendor + variant',
+    try {
+      this.logger.log(
+        `Adding inventory for vendor ${dto.vendorId} and variant ${dto.variantId}`,
       );
+      const vendor = await this.vendorRepo.findOne({
+        where: { id: dto.vendorId },
+      });
+
+      if (!vendor) {
+        throw new NotFoundException('Vendor not found');
+      }
+
+      const variant = await this.variantRepo.findOne({
+        where: { id: dto.variantId },
+      });
+
+      if (!variant) {
+        throw new NotFoundException('Variant not found');
+      }
+
+      const existing = await this.inventoryRepo.findOne({
+        where: {
+          vendor: { id: dto.vendorId },
+          variant: { id: dto.variantId },
+        },
+      });
+
+      if (existing) {
+        throw new BadRequestException(
+          'Inventory already exists for this vendor + variant',
+        );
+      }
+
+      const inventory = this.inventoryRepo.create({
+        vendor,
+        variant,
+        stockQuantity: dto.stockQuantity,
+        price: dto.price,
+      });
+
+      return this.inventoryRepo.save(inventory);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to add inventory: `,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
     }
-
-    const inventory = this.inventoryRepo.create({
-      vendor,
-      variant,
-      stockQuantity: dto.stockQuantity,
-      price: dto.price,
-    });
-
-    return this.inventoryRepo.save(inventory);
   }
 
   async updateStock(id: string, dto: UpdateInventoryDto) {
-    const inventory = await this.inventoryRepo.findOne({
-      where: { id },
-    });
+    try {
+      this.logger.log(
+        `Updating stock for inventory ${id} to ${dto.stockQuantity}`,
+      );
+      const inventory = await this.inventoryRepo.findOne({
+        where: { id },
+      });
 
-    if (!inventory) {
-      throw new NotFoundException('Inventory not found');
+      if (!inventory) {
+        throw new NotFoundException('Inventory not found');
+      }
+
+      inventory.stockQuantity = dto.stockQuantity;
+
+      return this.inventoryRepo.save(inventory);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to update stock: `,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
     }
-
-    inventory.stockQuantity = dto.stockQuantity;
-
-    return this.inventoryRepo.save(inventory);
   }
 
   async getVendorInventory(vendorId: string) {

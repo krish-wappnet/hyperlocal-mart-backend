@@ -7,8 +7,8 @@ import {
 } from 'typeorm';
 import { Vendor } from '../../vendors/entities/vendor.entity';
 import { OrderItem } from './order-item.entity';
-import { OrderStatus } from '../../common/enums/ order-status.enum';
 import { ApiProperty } from '@nestjs/swagger';
+import { OrderStatus } from '../../common/enums/order-status.enum';
 
 @Entity()
 export class Order {

@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
   ApiBody,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { CreateProductDto } from './dto/create-product.dto';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { ProductsService } from './products.service';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @ApiTags('Products')
 @Controller('products')
@@ -41,8 +43,10 @@ export class ProductsController {
 
   @Get()
   @ApiOperation({ summary: 'Get all products with variants' })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiResponse({ status: 200, description: 'List of products returned' })
-  getAll() {
-    return this.productService.getProducts();
+  getAll(@Query() paginationDto: PaginationDto) {
+    return this.productService.getProducts(paginationDto);
   }
 }

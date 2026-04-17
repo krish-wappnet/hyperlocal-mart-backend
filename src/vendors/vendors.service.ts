@@ -7,6 +7,7 @@ import { Vendor } from './entities/vendor.entity';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CreateVendorDto } from './dto/create-vendor.dto';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @Injectable()
 export class VendorsService {
@@ -25,8 +26,15 @@ export class VendorsService {
     }
   }
 
-  async getAllVendors() {
-    return this.vendorRepo.find();
+  async getAllVendors(paginationDto: PaginationDto) {
+    const { page, limit } = paginationDto;
+
+    const [data, total] = await this.vendorRepo.findAndCount({
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return { data, total };
   }
 
   async getVendorById(id: string) {

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { Order } from './entities/order.entity';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,6 +11,8 @@ import { OrderItem } from './entities/order-item.entity';
 import { ProductVariant } from '../products/entities/variant.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { OrderStatus } from '../common/enums/order-status.enum';
 
 @Injectable()
 export class OrdersService {
@@ -29,62 +32,78 @@ export class OrdersService {
     private variantRepo: Repository<ProductVariant>,
   ) {}
 
+  private readonly logger = new Logger(OrdersService.name);
+
   async createOrder(dto: CreateOrderDto): Promise<Order> {
-    return this.dataSource.transaction(async (manager) => {
-      let totalAmount = 0;
-      const orderItems: OrderItem[] = [];
+    try {
+      this.logger.log(`Creating order for vendor ${dto.vendorId}`);
 
-      for (const item of dto.items) {
-        const variant = await manager.findOne(ProductVariant, {
-          where: { id: item.variantId },
-        });
+      return this.dataSource.transaction(async (manager) => {
+        let totalAmount = 0;
+        const orderItems: OrderItem[] = [];
 
-        if (!variant) {
-          throw new NotFoundException('Variant not found');
+        for (const item of dto.items) {
+          const variant = await manager.findOne(ProductVariant, {
+            where: { id: item.variantId },
+          });
+
+          if (!variant) {
+            throw new NotFoundException('Variant not found');
+          }
+
+          const inventory = await manager.findOne(Inventory, {
+            where: {
+              variant: { id: item.variantId },
+              vendor: { id: dto.vendorId },
+            },
+            relations: ['vendor', 'variant'],
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!inventory) {
+            throw new NotFoundException('Inventory not found');
+          }
+
+          if (inventory.stockQuantity < item.quantity) {
+            throw new BadRequestException('Insufficient stock');
+          }
+
+          // reduce stock safely
+          inventory.stockQuantity -= item.quantity;
+          await manager.save(inventory);
+
+          const itemTotal = Number(inventory.price) * item.quantity;
+          totalAmount += itemTotal;
+
+          const orderItem = manager.create(OrderItem, {
+            variant,
+            quantity: item.quantity,
+            price: inventory.price,
+          });
+
+          orderItems.push(orderItem);
         }
 
-        const inventory = await manager.findOne(Inventory, {
-          where: {
-            variant: { id: item.variantId },
-            vendor: { id: dto.vendorId },
-          },
-          relations: ['vendor', 'variant'],
-          lock: { mode: 'pessimistic_write' },
+        const order = manager.create(Order, {
+          vendor: { id: dto.vendorId },
+          totalAmount,
+          status: 1,
+          items: orderItems,
         });
 
-        if (!inventory) {
-          throw new NotFoundException('Inventory not found');
-        }
+        this.logger.log(
+          `Creating order for vendor ${dto.vendorId} with ${dto.items.length} items`,
+        );
 
-        if (inventory.stockQuantity < item.quantity) {
-          throw new BadRequestException('Insufficient stock');
-        }
-
-        // reduce stock safely
-        inventory.stockQuantity -= item.quantity;
-        await manager.save(inventory);
-
-        const itemTotal = Number(inventory.price) * item.quantity;
-        totalAmount += itemTotal;
-
-        const orderItem = manager.create(OrderItem, {
-          variant,
-          quantity: item.quantity,
-          price: inventory.price,
-        });
-
-        orderItems.push(orderItem);
-      }
-
-      const order = manager.create(Order, {
-        vendor: { id: dto.vendorId },
-        totalAmount,
-        status: 1,
-        items: orderItems,
+        return manager.save(order);
       });
-
-      return manager.save(order);
-    });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Order creation failed: `,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
   }
 
   async getOrder(id: string): Promise<Order> {
@@ -98,5 +117,58 @@ export class OrdersService {
     }
 
     return order;
+  }
+
+  async updateOrderStatus(
+    id: string,
+    dto: UpdateOrderStatusDto,
+  ): Promise<Order> {
+    return this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        relations: ['items', 'items.variant', 'vendor'],
+      });
+
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
+
+      if (order.status === OrderStatus.CANCELLED) {
+        throw new BadRequestException('Order already cancelled');
+      }
+
+      if (order.status === OrderStatus.DELIVERED) {
+        throw new BadRequestException('Cannot modify delivered order');
+      }
+
+      if (
+        order.status === OrderStatus.PENDING &&
+        dto.status === OrderStatus.DELIVERED
+      ) {
+        throw new BadRequestException(
+          'Order must be confirmed before delivery',
+        );
+      }
+
+      if (dto.status === OrderStatus.CANCELLED) {
+        for (const item of order.items) {
+          const inventory = await manager.findOne(Inventory, {
+            where: {
+              variant: { id: item.variant.id },
+              vendor: { id: order.vendor.id },
+            },
+          });
+
+          if (inventory) {
+            inventory.stockQuantity += item.quantity;
+            await manager.save(inventory);
+          }
+        }
+      }
+
+      order.status = dto.status;
+
+      return manager.save(order);
+    });
   }
 }

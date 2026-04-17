@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { CreateVendorDto } from './dto/create-vendor.dto';
 import { VendorsService } from './vendors.service';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @ApiTags('Vendors')
 @Controller('vendors')
@@ -26,9 +27,11 @@ export class VendorsController {
 
   @Get()
   @ApiOperation({ summary: 'Get all vendors' })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiResponse({ status: 200, description: 'List of vendors returned' })
-  findAll() {
-    return this.vendorsService.getAllVendors();
+  findAll(@Query() paginationDto: PaginationDto) {
+    return this.vendorsService.getAllVendors(paginationDto);
   }
 
   @Get(':id')

@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ProductVariant } from './entities/variant.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { CreateVariantDto } from './dto/create-variant.dto';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @Injectable()
 export class ProductsService {
@@ -50,9 +51,14 @@ export class ProductsService {
     return this.variantRepo.save(variant);
   }
 
-  async getProducts() {
-    return this.productRepo.find({
+  async getProducts(paginationDto: PaginationDto) {
+    const { page, limit } = paginationDto;
+    const [data, total] = await this.productRepo.findAndCount({
       relations: ['variants'],
+      skip: (page - 1) * limit,
+      take: limit,
     });
+
+    return { data, total };
   }
 }
