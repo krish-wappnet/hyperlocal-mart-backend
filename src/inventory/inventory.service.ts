@@ -111,4 +111,71 @@ export class InventoryService {
       relations: ['variant', 'variant.product'],
     });
   }
+
+  async reduceStock(orderPayload: any) {
+    try {
+      await this.inventoryRepo.manager.transaction(async (manager) => {
+        for (const item of orderPayload.items) {
+          const inventory = await manager.findOne(Inventory, {
+            where: {
+              vendor: { id: orderPayload.vendorId },
+              variant: { id: item.variantId },
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!inventory) {
+            throw new NotFoundException('Inventory not found');
+          }
+
+          if (inventory.stockQuantity < item.quantity) {
+            throw new BadRequestException('Insufficient stock');
+          }
+
+          // reduce stock safely
+          inventory.stockQuantity -= item.quantity;
+          await manager.save(inventory);
+        }
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to reduce stock: `,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  async restoreStock(orderPayload: any) {
+    try {
+      await this.inventoryRepo.manager.transaction(async (manager) => {
+        for (const item of orderPayload.items) {
+          const inventory = await manager.findOne(Inventory, {
+            where: {
+              vendor: { id: orderPayload.vendorId },
+              variant: { id: item.variantId },
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!inventory) {
+            this.logger.warn(
+              `Inventory not found while restoring stock for vendor ${orderPayload.vendorId} and variant ${item.variantId}`,
+            );
+            continue;
+          }
+
+          // restore stock safely
+          inventory.stockQuantity += item.quantity;
+          await manager.save(inventory);
+        }
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to restore stock: `,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
 }

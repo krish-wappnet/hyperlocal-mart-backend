@@ -13,6 +13,7 @@ import { Inventory } from '../inventory/entities/inventory.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 @Injectable()
 export class OrdersService {
@@ -30,6 +31,8 @@ export class OrdersService {
 
     @InjectRepository(ProductVariant)
     private variantRepo: Repository<ProductVariant>,
+
+    private eventEmitter: EventEmitter2,
   ) {}
 
   private readonly logger = new Logger(OrdersService.name);
@@ -68,10 +71,6 @@ export class OrdersService {
             throw new BadRequestException('Insufficient stock');
           }
 
-          // reduce stock safely
-          inventory.stockQuantity -= item.quantity;
-          await manager.save(inventory);
-
           const itemTotal = Number(inventory.price) * item.quantity;
           totalAmount += itemTotal;
 
@@ -95,7 +94,16 @@ export class OrdersService {
           `Creating order for vendor ${dto.vendorId} with ${dto.items.length} items`,
         );
 
-        return manager.save(order);
+        const savedOrder = await manager.save(order);
+        this.eventEmitter.emit('order.created', {
+          orderId: order.id,
+          items: order.items.map((item) => ({
+            variantId: item.variant.id,
+            quantity: item.quantity,
+          })),
+          vendorId: order.vendor.id,
+        });
+        return savedOrder;
       });
     } catch (error: unknown) {
       this.logger.error(
@@ -149,26 +157,22 @@ export class OrdersService {
           'Order must be confirmed before delivery',
         );
       }
-
-      if (dto.status === OrderStatus.CANCELLED) {
-        for (const item of order.items) {
-          const inventory = await manager.findOne(Inventory, {
-            where: {
-              variant: { id: item.variant.id },
-              vendor: { id: order.vendor.id },
-            },
-          });
-
-          if (inventory) {
-            inventory.stockQuantity += item.quantity;
-            await manager.save(inventory);
-          }
-        }
-      }
-
       order.status = dto.status;
 
-      return manager.save(order);
+      const updateOrder = await manager.save(order);
+
+      if (dto.status === OrderStatus.CANCELLED) {
+        this.eventEmitter.emit('order.cancelled', {
+          orderId: updateOrder.id,
+          items: order.items.map((item) => ({
+            variantId: item.variant.id,
+            quantity: item.quantity,
+          })),
+          vendorId: order.vendor.id,
+        });
+      }
+
+      return updateOrder;
     });
   }
 }
