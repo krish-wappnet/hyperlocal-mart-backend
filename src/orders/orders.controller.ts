@@ -1,29 +1,49 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
   ApiBody,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersService } from './orders.service';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/strategy/jwt.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
 
 @ApiTags('Orders')
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly orderService: OrdersService) {}
 
+  @UseGuards(JwtAuthGuard)
+  @Roles(UserRole.CUSTOMER)
+  @ApiBearerAuth()
   @Post()
   @ApiOperation({ summary: 'Create a new order' })
   @ApiBody({ type: CreateOrderDto })
   @ApiResponse({ status: 201, description: 'Order created successfully' })
   @ApiResponse({ status: 400, description: 'Invalid order data' })
-  create(@Body() dto: CreateOrderDto) {
-    return this.orderService.createOrder(dto);
+  @Post()
+  create(@Body() dto: CreateOrderDto, @CurrentUser() user) {
+    return this.orderService.createOrder(dto, user.userId as number);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Roles(UserRole.CUSTOMER)
+  @ApiBearerAuth()
   @Get(':id')
   @ApiOperation({ summary: 'Get order by ID with items' })
   @ApiParam({
@@ -34,8 +54,8 @@ export class OrdersController {
   })
   @ApiResponse({ status: 200, description: 'Order fetched successfully' })
   @ApiResponse({ status: 404, description: 'Order not found' })
-  get(@Param('id') id: string) {
-    return this.orderService.getOrder(id);
+  get(@Param('id') id: string, @CurrentUser() user) {
+    return this.orderService.getOrder(id, user.userId as number);
   }
 
   @Patch(':id/status')

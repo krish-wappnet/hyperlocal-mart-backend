@@ -27,13 +27,16 @@ export class InventoryService {
 
   private readonly logger = new Logger(InventoryService.name);
 
-  async addInventory(dto: CreateInventoryDto) {
+  async addInventory(dto: CreateInventoryDto, userId: number) {
     try {
       this.logger.log(
         `Adding inventory for vendor ${dto.vendorId} and variant ${dto.variantId}`,
       );
       const vendor = await this.vendorRepo.findOne({
-        where: { id: dto.vendorId },
+        where: {
+          id: dto.vendorId,
+          owner: { id: userId },
+        },
       });
 
       if (!vendor) {
@@ -78,13 +81,13 @@ export class InventoryService {
     }
   }
 
-  async updateStock(id: string, dto: UpdateInventoryDto) {
+  async updateStock(id: string, dto: UpdateInventoryDto, userId: number) {
     try {
       this.logger.log(
         `Updating stock for inventory ${id} to ${dto.stockQuantity}`,
       );
       const inventory = await this.inventoryRepo.findOne({
-        where: { id },
+        where: { id, vendor: { owner: { id: userId } } },
       });
 
       if (!inventory) {
@@ -103,10 +106,12 @@ export class InventoryService {
     }
   }
 
-  async getVendorInventory(vendorId: string) {
+  async getVendorInventory(userId: number) {
     return this.inventoryRepo.find({
       where: {
-        vendor: { id: vendorId },
+        vendor: {
+          owner: { id: userId },
+        },
       },
       relations: ['variant', 'variant.product'],
     });

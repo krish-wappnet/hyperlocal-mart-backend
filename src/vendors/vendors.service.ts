@@ -16,10 +16,14 @@ export class VendorsService {
     private vendorRepo: Repository<Vendor>,
   ) {}
 
-  async createVendor(dto: CreateVendorDto) {
+  async createVendor(dto: CreateVendorDto, userId: number) {
     try {
-      const vendor = this.vendorRepo.create(dto);
-      return await this.vendorRepo.save(vendor);
+      const vendor = this.vendorRepo.create({
+        ...dto,
+        owner: { id: userId },
+      });
+
+      return this.vendorRepo.save(vendor);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
       throw new InternalServerErrorException('Failed to create vendor');
@@ -37,8 +41,10 @@ export class VendorsService {
     return { data, total };
   }
 
-  async getVendorById(id: string) {
-    const vendor = await this.vendorRepo.findOne({ where: { id } });
+  async getVendorById(id: string, userId: number) {
+    const vendor = await this.vendorRepo.findOne({
+      where: { id, owner: { id: userId } },
+    });
 
     if (!vendor) {
       throw new NotFoundException('Vendor not found');

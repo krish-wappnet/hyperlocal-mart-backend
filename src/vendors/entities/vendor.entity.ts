@@ -1,8 +1,10 @@
 import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from 'typeorm';
+import { User } from '../../users/entities/users.entity';
 import { Inventory } from '../../inventory/entities/inventory.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { VendorStatus } from '../../common/enums/vendor-status.enum';
 import { ApiProperty } from '@nestjs/swagger';
+import { ManyToOne } from 'typeorm';
 
 @Entity()
 export class Vendor {
@@ -40,4 +42,10 @@ export class Vendor {
   @ApiProperty({ type: () => [Order] })
   @OneToMany(() => Order, (order) => order.vendor)
   orders!: Order[];
+
+  @ManyToOne(() => User, (user) => user.vendors)
+  owner!: User;
+
+  @Column({ default: 5 })
+  deliveryRadiusKm!: number;
 }

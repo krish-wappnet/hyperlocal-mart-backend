@@ -3,10 +3,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { UserRole } from '../../common/enums/user-role.enum';
+import { Order } from '../../orders/entities/order.entity';
+import { Vendor } from '../../vendors/entities/vendor.entity';
+import { Address } from '../../address/entities/address.entity';
 
 @Entity('users')
 export class User {
@@ -36,4 +40,16 @@ export class User {
   @ApiProperty({ example: '2023-01-01T00:00:00.000Z' })
   @UpdateDateColumn()
   updatedAt!: Date;
+
+  @ApiProperty({ type: () => [Order] })
+  @OneToMany(() => Order, (order) => order.user)
+  orders!: Order[];
+
+  @ApiProperty({ type: () => [Vendor] })
+  @OneToMany(() => Vendor, (vendor) => vendor.owner)
+  vendors!: Vendor[];
+
+  @ApiProperty({ type: () => [Address] })
+  @OneToMany(() => Address, (address) => address.user)
+  addresses!: Address[];
 }

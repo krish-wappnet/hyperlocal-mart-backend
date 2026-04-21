@@ -9,6 +9,8 @@ import { Vendor } from '../../vendors/entities/vendor.entity';
 import { OrderItem } from './order-item.entity';
 import { ApiProperty } from '@nestjs/swagger';
 import { OrderStatus } from '../../common/enums/order-status.enum';
+import { User } from '../../users/entities/users.entity';
+import { Address } from '../../address/entities/address.entity';
 
 @Entity()
 export class Order {
@@ -33,4 +35,12 @@ export class Order {
     cascade: true,
   })
   items!: OrderItem[];
+
+  @ApiProperty({ type: () => User })
+  @ManyToOne(() => User, (user) => user.orders)
+  user!: User;
+
+  @ApiProperty({ type: () => Address })
+  @ManyToOne(() => Address)
+  address!: Address;
 }
