@@ -20,8 +20,10 @@ async function bootstrap() {
   app.useGlobalInterceptors(new ResponseInterceptor());
 
   const config = new DocumentBuilder()
-    .setTitle('Inventory API')
-    .setDescription('API documentation')
+    .setTitle('Ecommerce API')
+    .setDescription(
+      'This is a API documentation for the Hyperlocal Mart application',
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .build();

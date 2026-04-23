@@ -26,7 +26,7 @@ export class CreateOrderDto {
 
   @ApiProperty({ example: 'address-uuid' })
   @IsUUID()
-  addressId!: string; // 🔥 NEW
+  addressId!: string;
 
   @ApiProperty({ type: () => [CreateOrderItemDto] })
   @IsArray()

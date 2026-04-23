@@ -7,13 +7,14 @@ import { ProductVariant } from '../products/entities/variant.entity';
 import { Inventory } from '../inventory/entities/inventory.entity';
 import { OrdersController } from './orders.controller';
 import { AddressModule } from '../address/address.module';
+import { OrdersGateway } from './orders.gateway';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Order, OrderItem, Inventory, ProductVariant]),
     AddressModule,
   ],
-  providers: [OrdersService],
+  providers: [OrdersService, OrdersGateway],
   controllers: [OrdersController],
 })
 export class OrdersModule {}

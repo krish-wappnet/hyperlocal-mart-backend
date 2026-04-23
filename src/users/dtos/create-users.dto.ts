@@ -19,4 +19,8 @@ export class CreateUserDto {
   @ApiProperty({ example: UserRole.CUSTOMER })
   @IsEnum(UserRole)
   role!: UserRole;
+
+  @ApiProperty({ nullable: true, example: '+1234567890' })
+  @IsString()
+  phone?: string;
 }

@@ -43,4 +43,16 @@ export class Order {
   @ApiProperty({ type: () => Address })
   @ManyToOne(() => Address)
   address!: Address;
+
+  @ApiProperty({ nullable: true, example: '2024-01-01T12:00:00Z' })
+  @Column({ nullable: true })
+  confirmedAt?: Date;
+
+  @ApiProperty({ nullable: true, example: '2024-01-01T12:00:00Z' })
+  @Column({ nullable: true })
+  outForDeliveryAt?: Date;
+
+  @ApiProperty({ nullable: true, example: '2024-01-01T12:00:00Z' })
+  @Column({ nullable: true })
+  deliveredAt?: Date;
 }

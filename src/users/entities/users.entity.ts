@@ -11,6 +11,7 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { Order } from '../../orders/entities/order.entity';
 import { Vendor } from '../../vendors/entities/vendor.entity';
 import { Address } from '../../address/entities/address.entity';
+import { Otp } from './otp.entity';
 
 @Entity('users')
 export class User {
@@ -52,4 +53,27 @@ export class User {
   @ApiProperty({ type: () => [Address] })
   @OneToMany(() => Address, (address) => address.user)
   addresses!: Address[];
+
+  @ApiProperty({ nullable: true, example: '+1234567890' })
+  @Column({ nullable: true })
+  phone!: string;
+
+  @ApiProperty({ nullable: true, example: true })
+  @Column({ nullable: true, default: true })
+  isActive!: boolean;
+
+  @Column({ nullable: true, default: false })
+  isVerified!: boolean;
+
+  @OneToMany(() => Otp, (otp) => otp.user)
+  otps!: Otp[];
+
+  @Column({ nullable: true })
+  refreshToken!: string;
+
+  @Column({ default: 0 })
+  failedLoginAttempts!: number;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lockUntil!: Date | null;
 }

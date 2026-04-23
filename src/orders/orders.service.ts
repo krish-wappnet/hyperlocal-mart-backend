@@ -17,6 +17,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Address } from '../address/entities/address.entity';
 import { Vendor } from '../vendors/entities/vendor.entity';
 import { DistanceUtil } from '../common/utils/distance.util';
+import { OrdersGateway } from './orders.gateway';
 
 @Injectable()
 export class OrdersService {
@@ -36,6 +37,8 @@ export class OrdersService {
     private variantRepo: Repository<ProductVariant>,
 
     private eventEmitter: EventEmitter2,
+
+    private ordersGateway: OrdersGateway,
   ) {}
 
   private readonly logger = new Logger(OrdersService.name);
@@ -55,7 +58,6 @@ export class OrdersService {
           },
         });
 
-        console.log('Address found:', address);
         if (!address) {
           throw new NotFoundException('Address not found');
         }
@@ -66,6 +68,17 @@ export class OrdersService {
 
         if (!vendor) {
           throw new NotFoundException('Vendor not found');
+        }
+
+        const distance = DistanceUtil.calculateDistance(
+          address.latitude,
+          address.longitude,
+          vendor.latitude,
+          vendor.longitude,
+        );
+
+        if (distance > vendor.deliveryRadiusKm) {
+          throw new BadRequestException('Vendor not in delivery range');
         }
 
         for (const item of dto.items) {
@@ -105,26 +118,15 @@ export class OrdersService {
 
           orderItems.push(orderItem);
         }
-        const distance = DistanceUtil.calculateDistance(
-          address.latitude,
-          address.longitude,
-          vendor.latitude,
-          vendor.longitude,
-        );
-
-        if (distance > vendor.deliveryRadiusKm) {
-          throw new BadRequestException('Vendor not in delivery range');
-        }
 
         const order = manager.create(Order, {
           vendor: { id: dto.vendorId },
           address: { id: dto.addressId },
           totalAmount,
-          status: 1,
+          status: OrderStatus.PENDING,
           items: orderItems,
           user: { id: userId },
         });
-        console.log('Order created:', order);
         this.logger.log(
           `Creating order for vendor ${dto.vendorId} with ${dto.items.length} items`,
         );
@@ -152,7 +154,7 @@ export class OrdersService {
   async getOrder(id: string, userId: number): Promise<Order> {
     const order = await this.orderRepo.findOne({
       where: { id, user: { id: userId } },
-      relations: ['items', 'items.variant'],
+      relations: ['items', 'items.variant', 'vendor', 'address'],
     });
 
     if (!order) {
@@ -160,6 +162,47 @@ export class OrdersService {
     }
 
     return order;
+  }
+
+  async updateOrderStatusInternal(id: string, status: OrderStatus) {
+    const order = await this.orderRepo.findOne({ where: { id } });
+
+    if (!order) return;
+
+    if (order.status === OrderStatus.CANCELLED) return;
+
+    const now = new Date();
+
+    if (status === OrderStatus.OUT_FOR_DELIVERY) {
+      order.outForDeliveryAt = now;
+    }
+
+    if (status === OrderStatus.DELIVERED) {
+      order.deliveredAt = now;
+    }
+
+    order.status = status;
+
+    await this.orderRepo.save(order);
+    this.ordersGateway.sendOrderUpdate(order.id, order.status);
+  }
+  private validateStatusTransition(current: OrderStatus, next: OrderStatus) {
+    const validTransitions = {
+      [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+      [OrderStatus.CONFIRMED]: [
+        OrderStatus.OUT_FOR_DELIVERY,
+        OrderStatus.CANCELLED,
+      ],
+      [OrderStatus.OUT_FOR_DELIVERY]: [OrderStatus.DELIVERED],
+    };
+
+    const allowed = validTransitions[current] || [];
+
+    if (!allowed.includes(next)) {
+      throw new BadRequestException(
+        `Invalid status transition from ${current} to ${next}`,
+      );
+    }
   }
 
   async updateOrderStatus(
@@ -184,30 +227,65 @@ export class OrdersService {
         throw new BadRequestException('Cannot modify delivered order');
       }
 
-      if (
-        order.status === OrderStatus.PENDING &&
-        dto.status === OrderStatus.DELIVERED
-      ) {
-        throw new BadRequestException(
-          'Order must be confirmed before delivery',
-        );
-      }
-      order.status = dto.status;
+      this.validateStatusTransition(order.status, dto.status);
 
-      const updateOrder = await manager.save(order);
+      const now = new Date();
+
+      if (dto.status === OrderStatus.CONFIRMED) {
+        order.confirmedAt = now;
+      }
+
+      if (dto.status === OrderStatus.OUT_FOR_DELIVERY) {
+        order.outForDeliveryAt = now;
+      }
+
+      if (dto.status === OrderStatus.DELIVERED) {
+        order.deliveredAt = now;
+      }
 
       if (dto.status === OrderStatus.CANCELLED) {
-        this.eventEmitter.emit('order.cancelled', {
-          orderId: updateOrder.id,
-          items: order.items.map((item) => ({
-            variantId: item.variant.id,
-            quantity: item.quantity,
-          })),
-          vendorId: order.vendor.id,
-        });
+        this.logger.log(`Restoring stock for cancelled order ${order.id}`);
+
+        for (const item of order.items) {
+          const inventory = await manager.findOne(Inventory, {
+            where: {
+              variant: { id: item.variant.id },
+              vendor: { id: order.vendor.id },
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!inventory) {
+            throw new NotFoundException('Inventory not found');
+          }
+
+          inventory.stockQuantity += item.quantity;
+          await manager.save(inventory);
+        }
       }
 
-      return updateOrder;
+      order.status = dto.status;
+
+      const updatedOrder = await manager.save(order);
+      this.ordersGateway.sendOrderUpdate(updatedOrder.id, updatedOrder.status);
+
+      if (dto.status === OrderStatus.CONFIRMED) {
+        setTimeout(() => {
+          void this.updateOrderStatusInternal(
+            updatedOrder.id,
+            OrderStatus.OUT_FOR_DELIVERY,
+          );
+        }, 5000);
+
+        setTimeout(() => {
+          void this.updateOrderStatusInternal(
+            updatedOrder.id,
+            OrderStatus.DELIVERED,
+          );
+        }, 10000);
+      }
+
+      return updatedOrder;
     });
   }
 }

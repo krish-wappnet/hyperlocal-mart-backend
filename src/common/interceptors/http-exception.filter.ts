@@ -15,10 +15,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
 
-    // 🔥 ADD THIS LOG
     console.error('🔥 Exception caught:', exception);
 
     if (exception instanceof HttpException) {
+      if (exception.constructor.name === 'ThrottlerException') {
+        status = 429;
+        message = 'Too many requests, please try again later';
+      }
       status = exception.getStatus();
 
       const exceptionResponse = exception.getResponse();
